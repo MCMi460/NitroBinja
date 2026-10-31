@@ -1,0 +1,18 @@
+{
+    "pluginmetadataversion": 2,
+    "name": "NitroBinja",
+    "author": "MCMi460",
+    "api": "python3",
+    "license": {
+        "name": "Proprietary",
+        "text": "Copyright (c) 2026 Deltaion Lee. All rights reserved."
+    },
+    "description": "Nintendo DS ROM loader extension",
+    "version": "0.0.1",
+    "minimumBinaryNinjaVersion": 10905,
+    "platforms": [
+        "Darwin"
+    ],
+    "type": "binaryview",
+    "longdescription": ""
+}

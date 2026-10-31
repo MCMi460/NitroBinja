@@ -1,0 +1,164 @@
+import struct
+
+# Meta
+def struct(cls):
+    members = cls.__annotations__
+
+    def __init__(self, data:bytes) -> None:
+        # Conform non-bytes objects
+        if not isinstance(data, bytes):
+            data = bytes(data)
+
+        cur = 0 # Seek from pos 0
+        self._fields:list[str] = []
+
+        for member, mem_cls in members.items():
+            if isinstance(mem_cls, Array):
+                attr = Array(type=mem_cls.type, length=mem_cls.length)
+                cls = mem_cls.type
+                for idx in range(len(mem_cls)):
+                    attr[idx] = cls(data[cur:cur + cls.SIZE])
+                    cur += cls.SIZE
+            else:
+                attr = mem_cls(data[cur:cur + mem_cls.SIZE])
+                cur += attr.SIZE
+
+            setattr(self, member, attr)
+            self._fields.append(member)
+
+        # Call parser, if it exists
+        parser = getattr(self, "__parse__", None)
+        if callable(parser):
+            parser()
+
+    def __len__(self) -> int:
+        length = 0
+        for member, mem_cls in members.items():
+            if isinstance(mem_cls, Array):
+                length += len(mem_cls) * mem_cls.type.SIZE
+            else:
+                length += mem_cls.SIZE
+        return length
+
+    # Set @struct standards
+    cls.__init__ = __init__
+    cls.__len__  = __len__
+
+    # Create members property (note: not a mutable property)
+    def members_getter(self) -> frozendict:
+        return frozendict({ field: getattr(self, field) for field in self._fields })
+    setattr(cls, "members", property(members_getter))
+
+    return cls
+
+def bitfield(cls):
+    members = { var: getattr(cls, var) for var in vars(cls) if not var.startswith("__") }
+
+    def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
+        # Conform non-bytes objects
+        if not isinstance(data, bytes):
+            data = bytes(data)
+
+        # Set members
+        self.byteorder = byteorder
+
+        # Iterate through bitfield
+        cur = 0 # Seek from pos 0 (cur is in bits)
+        self._fields:list[str] = []
+        data_int = int.from_bytes(data, byteorder=self.byteorder)
+        for member, count in members.items():
+            # Bitmask to fetch arbitrary length field
+            mask = (1 << count) - 1
+            setattr(self, member, (data_int >> cur) & mask)
+            self._fields.append(member)
+
+            # Increment cursor
+            cur += count
+
+    # Aligns to nearest byte
+    def __len__(self) -> int: # How to handle custom alignment?
+        return (sum(members.values()) + 7) // 8
+
+    # Set @bitfield standards
+    cls.__init__ = __init__
+    cls.__len__  = __len__
+
+    # Create fields property (note: not a mutable property)
+    def fields_getter(self) -> frozendict:
+        return frozendict({ field: getattr(self, field) for field in self._fields })
+    setattr(cls, "fields", property(fields_getter))
+
+    return cls
+
+# Most primitive level types
+class Primitive:
+    SIZE: int = 0
+
+    @classmethod
+    def __class_getitem__(cls, size:int) -> Array:
+        return Array(type=cls, length=size)
+
+    def __init__(self, data:bytes) -> None:
+        assert len(data) == len(self)
+        self.data = data
+
+    def __len__(self) -> int:
+        return type(self).SIZE
+
+    def __bytes__(self) -> bytes:
+        return self.data
+
+class Array(list): # TODO: Use immutable tuples
+    def __init__(self, *args, type:Primitive, length:int, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        # Pad array
+        while super().__len__() < length:
+            self.append(None)
+        assert super().__len__() == length
+
+        # Store type data
+        self.type = type
+        self.length = length
+
+    def __len__(self) -> int:
+        return self.length
+
+    def __getitem__(self, index:int | slice) -> Array:
+        if isinstance(index, slice):
+            section = super().__getitem__(index)
+            return Array(section, type=self.type, length=len(section))
+        return super().__getitem__(index)
+
+    def __bytes__(self) -> bytes:
+        data = bytes()
+        for obj in self:
+            data += bytes(obj)
+        return data
+
+class Byte(Primitive):
+    SIZE: int = 1
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+class Word(Primitive):
+    SIZE: int = 2
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+class DoubleWord(Primitive):
+    SIZE: int = 4
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+# Convenient type wrappers
+#class u8(Byte):
+#    def __init__(self, *args, **kwargs) -> None:
+#        super().__init__(*args, **kwargs)
+
+#class s8(u8):
+#    def __init__(self, *args, **kwargs) -> None:
+#        super().__init__(*args, **kwargs)

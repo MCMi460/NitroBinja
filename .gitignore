@@ -1,0 +1,11 @@
+# Python
+venv/
+__pycache__/
+.env
+
+# macOS
+.DS_Store
+
+# Dev scripts
+install_extension.sh
+test.py
