@@ -1,4 +1,5 @@
 from .types import *
+from .algorithms import crc16
 
 # https://problemkaputt.de/gbatek-ds-cartridge-header.htm
 @struct
@@ -90,7 +91,10 @@ class NDSHeader:
         SKIP_HS_INPUT = 1
 
     def __parse__(self) -> None:
+        # Assert guards
         assert len(self) == 0x1000
+        assert int(self.NINTENDO_LOGO_CSUM) == crc16(bytes(self.NINTENDO_LOGO))
+        assert int(self.HEADER_CSUM) == crc16(self.raw[:0x15E])
 
         # Decode strings
         self.TITLE      = bytes(self.TITLE).decode("ASCII")

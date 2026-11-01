@@ -8,6 +8,7 @@ def struct(cls):
         # Conform non-bytes objects
         if not isinstance(data, bytes):
             data = bytes(data)
+        self.raw = data
 
         cur = 0 # Seek from pos 0
         self._fields:list[str] = []
@@ -98,15 +99,19 @@ class Primitive:
     def __class_getitem__(cls, size:int) -> Array:
         return Array(type=cls, length=size)
 
-    def __init__(self, data:bytes) -> None:
+    def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
         assert len(data) == len(self)
         self.data = data
+        self.byteorder = byteorder
 
     def __len__(self) -> int:
         return type(self).SIZE
 
     def __bytes__(self) -> bytes:
         return self.data
+
+    def __int__(self) -> int:
+        return int.from_bytes(bytes(self), byteorder=self.byteorder)
 
 class Array(list): # TODO: Use immutable tuples
     def __init__(self, *args, type:Primitive, length:int, **kwargs) -> None:
