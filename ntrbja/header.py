@@ -91,11 +91,6 @@ class NDSHeader:
         SKIP_HS_INPUT = 1
 
     def __parse__(self) -> None:
-        # Assert guards
-        assert len(self) == 0x1000
-        assert int(self.NINTENDO_LOGO_CSUM) == crc16(bytes(self.NINTENDO_LOGO))
-        assert int(self.HEADER_CSUM) == crc16(self.raw[:0x15E])
-
         # Decode strings
         self.TITLE      = bytes(self.TITLE).decode("ASCII")
         self.ROM_CODE   = bytes(self.ROM_CODE).decode("ASCII")
@@ -104,8 +99,17 @@ class NDSHeader:
         # Apply bitfields
         self.AUTOSTART = self.Autostart(self.AUTOSTART)
 
+    def __validate__(self) -> bool:
+        return all([
+            len(self.raw) == 0x1000,
+            int(self.NINTENDO_LOGO_CSUM) == crc16(bytes(self.NINTENDO_LOGO)),
+            int(self.HEADER_CSUM) == crc16(self.raw[:0x15E]),
+        ])
+
 # https://problemkaputt.de/gbatek-dsi-cartridge-header.htm
 class NDSiHeader(NDSHeader):
+    # TODO: Additional DSi fields...
+
     @bitfield
     class Flags:
         HAS_TWL_EXCLUSIVE_REGION = 1

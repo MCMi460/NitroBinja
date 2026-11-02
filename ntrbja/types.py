@@ -1,5 +1,25 @@
 import struct
 
+# For pre-3.15:
+import sys
+if sys.version_info < (3, 15):
+    class frozendict(dict):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+
+        def __mutate_fail__(self) -> None:
+            raise TypeError(f"'{type(self)}' object does not support item assignment")
+
+        # Override some of the standard dict mutation operators
+        def __setitem__(self, *args, **kwargs) -> None:
+            self.__mutate_fail__()
+        def __delitem__(self, *args, **kwargs) -> None:
+            self.__mutate_fail__()
+        def update(self, *args, **kwargs) -> None:
+            self.__mutate_fail__()
+        def clear(self, *args, **kwargs) -> None:
+            self.__mutate_fail__()
+
 # Meta
 def struct(cls):
     members = cls.__annotations__
@@ -8,31 +28,37 @@ def struct(cls):
         # Conform non-bytes objects
         if not isinstance(data, bytes):
             data = bytes(data)
-        self.raw = data
+        self.raw = data[:len(self)]
 
         cur = 0 # Seek from pos 0
         self._fields:list[str] = []
+        parse = True
 
         for member, mem_cls in members.items():
-            if isinstance(mem_cls, Array):
-                attr = Array(type=mem_cls.type, length=mem_cls.length)
-                cls = mem_cls.type
-                for idx in range(len(mem_cls)):
-                    attr[idx] = cls(data[cur:cur + cls.SIZE])
-                    cur += cls.SIZE
-            else:
-                attr = mem_cls(data[cur:cur + mem_cls.SIZE])
-                cur += attr.SIZE
+            try:
+                if isinstance(mem_cls, Array):
+                    attr = Array(type=mem_cls.type, length=mem_cls.length)
+                    cls = mem_cls.type
+                    for idx in range(len(mem_cls)):
+                        attr[idx] = cls(data[cur:cur + cls.SIZE])
+                        cur += cls.SIZE
+                else:
+                    attr = mem_cls(data[cur:cur + mem_cls.SIZE])
+                    cur += attr.SIZE
+            except AssertionError:
+                # Do not attempt to parse
+                parse = False
+                break
 
             setattr(self, member, attr)
             self._fields.append(member)
 
         # Call parser, if it exists
         parser = getattr(self, "__parse__", None)
-        if callable(parser):
+        if parse and callable(parser):
             parser()
 
-    def __len__(self) -> int:
+    def size() -> int:
         length = 0
         for member, mem_cls in members.items():
             if isinstance(mem_cls, Array):
@@ -41,9 +67,13 @@ def struct(cls):
                 length += mem_cls.SIZE
         return length
 
+    def __len__(self) -> int:
+        return size()
+
     # Set @struct standards
     cls.__init__ = __init__
     cls.__len__  = __len__
+    cls.size     = size
 
     # Create members property (note: not a mutable property)
     def members_getter(self) -> frozendict:
@@ -91,12 +121,21 @@ def bitfield(cls):
 
     return cls
 
+def is_valid(obj:object) -> bool:
+    validate = getattr(obj, "__validate__", None)
+    if callable(validate):
+        try:
+            return bool(validate())
+        except AttributeError:
+            return False
+    return True
+
 # Most primitive level types
 class Primitive:
     SIZE: int = 0
 
     @classmethod
-    def __class_getitem__(cls, size:int) -> Array:
+    def __class_getitem__(cls, size:int) -> 'Array':
         return Array(type=cls, length=size)
 
     def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
@@ -129,7 +168,7 @@ class Array(list): # TODO: Use immutable tuples
     def __len__(self) -> int:
         return self.length
 
-    def __getitem__(self, index:int | slice) -> Array:
+    def __getitem__(self, index:int | slice) -> 'Array':
         if isinstance(index, slice):
             section = super().__getitem__(index)
             return Array(section, type=self.type, length=len(section))
