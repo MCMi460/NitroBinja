@@ -1,4 +1,4 @@
-import struct
+import struct as strct
 
 # For pre-3.15:
 import sys
@@ -84,6 +84,7 @@ def struct(cls):
 
 def bitfield(cls):
     members = { var: getattr(cls, var) for var in vars(cls) if not var.startswith("__") }
+    types   = cls.__annotations__
 
     def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
         # Conform non-bytes objects
@@ -100,7 +101,15 @@ def bitfield(cls):
         for member, count in members.items():
             # Bitmask to fetch arbitrary length field
             mask = (1 << count) - 1
-            setattr(self, member, (data_int >> cur) & mask)
+            val  = (data_int >> cur) & mask
+
+            # Conform to typing if annotated
+            if types.get(member) is not None:
+                # Only accept primitive retyping
+                assert issubclass(types[member], Primitive)
+                val = types[member](val.to_bytes(4, byteorder=self.byteorder))
+
+            setattr(self, member, val)
             self._fields.append(member)
 
             # Increment cursor
@@ -110,9 +119,23 @@ def bitfield(cls):
     def __len__(self) -> int: # How to handle custom alignment?
         return (sum(members.values()) + 7) // 8
 
+    # zfills to the member size unless otherwise annotated
+    def __repr__(self) -> str:
+        fields = []
+        for field in members:
+            attr = getattr(self, field)
+            if types.get(field) is not None and isinstance(attr, Primitive):
+                fields.append(f"{field}={attr!r}")
+            else:
+                fields.append(f"{field}={attr:0{members[field]}b}")
+        fields = ", ".join(fields)
+
+        return f"{cls.__name__}({fields})"
+
     # Set @bitfield standards
     cls.__init__ = __init__
     cls.__len__  = __len__
+    cls.__repr__ = __repr__
 
     # Create fields property (note: not a mutable property)
     def fields_getter(self) -> frozendict:
@@ -152,6 +175,12 @@ class Primitive:
     def __int__(self) -> int:
         return int.from_bytes(bytes(self), byteorder=self.byteorder)
 
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self})"
+
+    def __str__(self) -> str:
+        return f"0x{self:X}"
+
 class Array(list): # TODO: Use immutable tuples
     def __init__(self, *args, type:Primitive, length:int, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -183,26 +212,30 @@ class Array(list): # TODO: Use immutable tuples
 class Byte(Primitive):
     SIZE: int = 1
 
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-
 class Word(Primitive):
     SIZE: int = 2
-
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
 
 class DoubleWord(Primitive):
     SIZE: int = 4
 
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-
 # Convenient type wrappers
-#class u8(Byte):
-#    def __init__(self, *args, **kwargs) -> None:
-#        super().__init__(*args, **kwargs)
+class u8(Byte, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 'u8':
+        return int.__new__(cls, int(strct.unpack("<B", data)[0]), *args, **kwargs)
+class s8(Byte, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 's8':
+        return int.__new__(cls, int(strct.unpack("<b", data)[0]), *args, **kwargs)
 
-#class s8(u8):
-#    def __init__(self, *args, **kwargs) -> None:
-#        super().__init__(*args, **kwargs)
+class u16(Word, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 'u16':
+        return int.__new__(cls, int(strct.unpack("<H", data)[0]), *args, **kwargs)
+class s16(Word, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 's16':
+        return int.__new__(cls, int(strct.unpack("<h", data)[0]), *args, **kwargs)
+
+class u32(DoubleWord, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 'u32':
+        return int.__new__(cls, int(strct.unpack("<I", data)[0]), *args, **kwargs)
+class s32(DoubleWord, int):
+    def __new__(cls, data:bytes, *args, **kwargs) -> 's32':
+        return int.__new__(cls, int(strct.unpack("<i", data)[0]), *args, **kwargs)

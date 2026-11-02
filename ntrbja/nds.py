@@ -1,21 +1,4 @@
-# Binja
-from binaryninja import *
-# NitroBinja
-from .header import NDSHeader
-from .types  import is_valid
+from types import *
 
-class NDSView(BinaryView):
-    name = "NTR"
-    long_name = "Nitro DS format (.nds)"
-
-    @classmethod
-    def is_valid_for_data(self, data:binaryview.BinaryView) -> bool:
-        return is_valid(NDSHeader(data.read(0, NDSHeader.size())))
-
-    def __init__(self, bv:binaryview.BinaryView) -> None:
-        super().__init__(parent_view=bv, file_metadata=bv.file)
-
-    def init(self) -> None:
-        pass
-
-NDSView.register()
+class NDS:
+    pass

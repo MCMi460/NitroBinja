@@ -8,7 +8,7 @@ class NDSHeader:
     TITLE:                  Byte[12]
     ROM_CODE:               Byte[4]
     MAKER_CODE:             Byte[2]
-    UNIT_CODE:              Byte
+    UNIT_CODE:              u8
     ENCRYPTION_SEED_SELECT: Byte
     DEVICE_CAPACITY:        Byte
     RESERVED_15:            Byte[7]
@@ -18,47 +18,47 @@ class NDSHeader:
     AUTOSTART:              Byte
 
     # ARM9
-    ARM9_OFFSET: DoubleWord
-    ARM9_ENTRY:  DoubleWord
-    ARM9_RAM:    DoubleWord
-    ARM9_SIZE:   DoubleWord
+    ARM9_OFFSET: u32
+    ARM9_ENTRY:  u32
+    ARM9_RAM:    u32
+    ARM9_SIZE:   u32
 
     # ARM7
-    ARM7_OFFSET: DoubleWord
-    ARM7_ENTRY:  DoubleWord
-    ARM7_RAM:    DoubleWord
-    ARM7_SIZE:   DoubleWord
+    ARM7_OFFSET: u32
+    ARM7_ENTRY:  u32
+    ARM7_RAM:    u32
+    ARM7_SIZE:   u32
 
     # File Name Table (FNT)
-    FNT_OFFSET: DoubleWord
-    FNT_SIZE:   DoubleWord
+    FNT_OFFSET: u32
+    FNT_SIZE:   u32
 
     # File Allocation Table (FAT)
-    FAT_OFFSET: DoubleWord
-    FAT_SIZE:   DoubleWord
+    FAT_OFFSET: u32
+    FAT_SIZE:   u32
 
-    # ARM9 & ARM7 overlay
-    ARM9_OVERLAY_OFFSET: DoubleWord
-    ARM9_OVERLAY_SIZE:   DoubleWord
-    ARM7_OVERLAY_OFFSET: DoubleWord
-    ARM7_OVERLAY_SIZE:   DoubleWord
+    # ARM9 & ARM7 overlay tables
+    ARM9_OVERLAY_OFFSET: u32
+    ARM9_OVERLAY_SIZE:   u32
+    ARM7_OVERLAY_OFFSET: u32
+    ARM7_OVERLAY_SIZE:   u32
 
     # Port settings
     PORT_SETTING_NORMAL: DoubleWord
     PORT_SETTING_KEY1:   DoubleWord
 
-    ICON_TITLE_OFFSET: DoubleWord
+    ICON_TITLE_OFFSET: u32
     SECURE_AREA_CSUM:  Word
     SECURE_AREA_DELAY: Word
 
     # Addresses of ARM9 & ARM7 autoload hook lists
     # TODO: Review
-    ARM9_AUTOLOAD_HOOK_LIST: DoubleWord
-    ARM7_AUTOLOAD_HOOK_LIST: DoubleWord
+    ARM9_AUTOLOAD_HOOK_LIST: u32
+    ARM7_AUTOLOAD_HOOK_LIST: u32
 
     SECURE_AREA_DISABLE: DoubleWord[2]
-    TOTAL_USED_ROM_SIZE: DoubleWord
-    ROM_HEADER_SIZE:     DoubleWord
+    TOTAL_USED_ROM_SIZE: u32
+    ROM_HEADER_SIZE:     u32
     UNKNOWN_88:          DoubleWord
     RESERVED_8C:         Byte[8]
 
@@ -70,15 +70,15 @@ class NDSHeader:
 
     # Nintendo logo
     NINTENDO_LOGO:      Byte[0x9C]
-    NINTENDO_LOGO_CSUM: Word
+    NINTENDO_LOGO_CSUM: u16
 
     # Header checksum (CRC-16)
-    HEADER_CSUM: Word
+    HEADER_CSUM: u16
 
     # Debug
-    DEBUG_ROM_OFFSET:  DoubleWord
-    DEBUG_SIZE:        DoubleWord
-    DEBUG_RAM_ADDRESS: DoubleWord
+    DEBUG_ROM_OFFSET:  u32
+    DEBUG_SIZE:        u32
+    DEBUG_RAM_ADDRESS: u32
 
     RESERVED_16C: Byte[4]
     RESERVED_170: Byte[0x90]
@@ -102,8 +102,8 @@ class NDSHeader:
     def __validate__(self) -> bool:
         return all([
             len(self.raw) == 0x1000,
-            int(self.NINTENDO_LOGO_CSUM) == crc16(bytes(self.NINTENDO_LOGO)),
-            int(self.HEADER_CSUM) == crc16(self.raw[:0x15E]),
+            self.NINTENDO_LOGO_CSUM == crc16(bytes(self.NINTENDO_LOGO)),
+            self.HEADER_CSUM == crc16(self.raw[:0x15E]),
         ])
 
 # https://problemkaputt.de/gbatek-dsi-cartridge-header.htm
@@ -141,3 +141,8 @@ class NDSiHeader(NDSHeader):
         del self.NDS_REGION
         del self.UNKNOWN_88
         del self.RESERVED_8C
+    
+    def __validate__(self) -> bool:
+        return super().__validate__() and all([
+            self.UNIT_CODE & 2,
+        ])
