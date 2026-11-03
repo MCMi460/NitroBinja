@@ -70,9 +70,20 @@ def struct(cls):
     def __len__(self) -> int:
         return size()
 
+    def __repr__(self) -> str:
+        fields = []
+        for field in members:
+            try:
+                fields.append(f"{field}={getattr(self, field)}")
+            except AttributeError:
+                continue
+        fields = ", ".join(fields)
+        return f"{cls.__name__}({fields})"
+
     # Set @struct standards
     cls.__init__ = __init__
     cls.__len__  = __len__
+    cls.__repr__ = __repr__
     cls.size     = size
 
     # Create members property (note: not a mutable property)
@@ -179,7 +190,10 @@ class Primitive:
         return f"{type(self).__name__}({self})"
 
     def __str__(self) -> str:
-        return f"0x{self:X}"
+        try:
+            return f"0x{self:X}"
+        except TypeError:
+            return str(self.data)
 
 class Array(list): # TODO: Use immutable tuples
     def __init__(self, *args, type:Primitive, length:int, **kwargs) -> None:
