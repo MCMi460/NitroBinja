@@ -1,47 +1,131 @@
 # https://problemkaputt.de/gbatek-ds-cartridge-nitrorom-and-nitroarc-file-systems.htm
 from .types import *
 
-@struct
-class NARCHeader:
-    MAGIC:       Byte[4]
-    BYTE_ORDER:  u16
-    VERSION:     u16
-    FILE_SIZE:   u32
-    CHUNK_SIZE:  u16
-    CHUNK_COUNT: u16
-    FAT_NAME:    Byte[4]
-    FAT_SIZE:    u32
-    FILE_COUNT:  u16
-    RESERVED_1A: Byte[2]
-
-    def __parse__(self) -> None:
-        self.MAGIC = bytes(self.MAGIC).decode("ASCII")
-
-    def __validate__(self) -> bool:
-        return all([
-            self.MAGIC == "NARC"
-        ])
-
-@struct
-class FATHeader:
-    MAGIC:      Byte[4]
-    CHUNK_SIZE: u32
-    FILE_COUNT: u16
-    RESERVED_A: Byte[2]
-
-    def __parse__(self) -> None:
-        self.MAGIC = bytes(self.MAGIC).decode("ASCII")
-
-    def __validate__(self) -> bool:
-        return all([
-            self.MAGIC == "BTAF"
-        ])
-
 class NARC:
+    @struct
+    class Header:
+        MAGIC:       Byte[4]
+        BYTE_ORDER:  u16
+        VERSION:     u16
+        FILE_SIZE:   u32
+        SIZE:        u16
+        CHUNK_COUNT: u16
+
+        def __parse__(self) -> None:
+            self.MAGIC = bytes(self.MAGIC).decode("ASCII")
+
+        def __validate__(self) -> bool:
+            return all([
+                self.MAGIC       == "NARC",
+                self.SIZE        == len(self),
+                self.CHUNK_COUNT == 3
+            ])
+
     def __init__(self, data:bytes) -> None:
-        pass
+        # Cursor for traversing data
+        cursor = 0
+
+        self.header = self.Header(data)
+        assert is_valid(self.header)
+        cursor += len(self.header)
+
+        self.fat_header = FAT.Header(data[cursor:])
+        assert is_valid(self.fat_header)
+        cursor += len(self.fat_header)
+
+        self.fat = FAT(data[cursor:cursor + self.fat_header.FILE_COUNT * FAT.Entry.size()])
+        assert is_valid(self.fat)
+        cursor += len(self.fat) * FAT.Entry.size()
+
+        self.fnt_header = FNT.Header(data[cursor:])
+        assert is_valid(self.fnt_header)
+        cursor += len(self.fnt_header)
+
+        self.fnt = FNT(data[cursor:cursor + self.fnt_header.SIZE])
+        assert is_valid(self.fnt) # Unimplemented, always TRUE - assertion error otherwise
+        cursor += self.fnt_header.SIZE - len(self.fnt_header)
+
+        cursor = (cursor + 3) & ~3 # Pad to 4-byte alignment
+
+        self.fimg_header = FIMG.Header(data[cursor:])
+        assert is_valid(self.fimg_header)
+
+        self.image_block = data[cursor + len(self.fimg_header):cursor + self.fimg_header.SIZE]
+
+    def __getitem__(self, index:int) -> bytes:
+        # Must be of type int
+        assert isinstance(index, int)
+        entry = self.fat[index]
+        return self.image_block[entry.START_ADDRESS:entry.END_ADDRESS]
+
+    def __len__(self) -> int:
+        return self.fat_header.FILE_COUNT
+
+class FAT:
+    @struct
+    class Header:
+        MAGIC:      Byte[4]
+        SIZE:       u32
+        FILE_COUNT: u16
+        RESERVED_A: Byte[2]
+
+        def __parse__(self) -> None:
+            self.MAGIC = bytes(self.MAGIC).decode("ASCII")
+
+        def __validate__(self) -> bool:
+            return all([
+                self.MAGIC == "BTAF"
+            ])
+
+    @struct
+    class Entry:
+        START_ADDRESS: u32
+        END_ADDRESS:   u32
+
+        def __parse__(self) -> None:
+            self.SIZE = self.END_ADDRESS - self.START_ADDRESS
+
+        def __validate__(self) -> bool:
+            return all([
+                self.END_ADDRESS >= self.START_ADDRESS,
+            ])
+
+    def __init__(self, data:bytes) -> None:
+        # Read all bytes into FAT.Entrys
+        self.table:list[self.Entry] = []
+        while len(data) > 0:
+            # Assert validity of each entry
+            entry = self.Entry(data)
+            assert is_valid(entry)
+            # Append to FAT table
+            self.table.append(entry)
+            data = data[len(entry):] # Slice/increment
+
+    def __len__(self) -> int:
+        return len(self.table)
+
+    def __getitem__(self, index:int) -> 'FAT.Entry':
+        # Slices not supported at the moment, must be int
+        assert isinstance(index, int)
+        return self.table[index]
+
+    def __validate__(self) -> bool:
+        return all([ is_valid(entry) for entry in self.table ])
 
 class FNT:
+    @struct
+    class Header:
+        MAGIC: Byte[4]
+        SIZE:  u32
+
+        def __parse__(self) -> None:
+            self.MAGIC = bytes(self.MAGIC).decode("ASCII")
+
+        def __validate__(self) -> bool:
+            return all([
+                self.MAGIC == "BTNF"
+            ])
+
     @struct
     class Table:
         SUBTABLE_OFFSET:   u32
@@ -82,58 +166,61 @@ class FNT:
                     self.length    = self.TYPE_LENGTH - 0x80
                     self.is_subdir = True
 
-            self.NAME = data[1:self.length + 1].decode("ASCII")
-            if self.is_subdir:
-                self.SUB_DIRECTORY_ID = u8(data[self.length + 1:self.length + 2])
+                self.NAME = data[1:self.length + 1].decode("ASCII")
+                if self.is_subdir:
+                    self.SUB_DIRECTORY_ID = u16(data[self.length + 1:self.length + 3]) & 0xFFF
+
+        def __len__(self) -> int:
+            return 1 + self.length + (2 if self.is_subdir else 0)
 
         def __validate__(self) -> bool:
             return self.__is_valid
 
+    def recurse(self, index:int, path:str = ""):
+        table = self.Table(self.raw[index * self.Table.size():])
+        assert is_valid(table)
+
+        index = int(table.SUBTABLE_OFFSET)
+        file  = int(table.SUBTABLE_FIRST_ID)
+        while True:
+            sub_table = self.Subtable(self.raw[index:])
+            assert is_valid(sub_table)
+            if sub_table.is_end:
+                break
+            index += len(sub_table)
+
+            next_path = "%s/%s" % (path, sub_table.NAME)
+            self.tree[path].append(sub_table.NAME)
+            if sub_table.is_subdir:
+                self.tree[next_path] = []
+                self.recurse(sub_table.SUB_DIRECTORY_ID, next_path)
+            else:
+                self.tree[next_path] = file
+            file += 1
+
     def __init__(self, data:bytes) -> None:
-        # Read first FNT main table entry, assert that it is valid
-        self.main_table:list[self.Table] = [ self.Table(data) ]
-        assert is_valid(self.main_table[0]) and hasattr(self.main_table[0], "DIRECTORY_COUNT")
+        self.raw  = data
+        self.tree = {}
 
-        # Read subsequent main table entries, assert validity on each
-        for i in range(1, self.main_table[0].DIRECTORY_COUNT):
-            table = self.Table(data[i * 8:])
-            assert is_valid(table)
-            self.main_table.append(table)
+        # Root node
+        self.tree[""] = []
+        # Recursively parse the file tree
+        self.recurse(0)
 
-        # Read sub table entries, assert validity
-        self.sub_tables:list[self.Subtable] = []
-        for table in self.main_table:
-            subtable = self.Subtable(data[table.SUBTABLE_OFFSET:])
-            assert is_valid(subtable)
-            if subtable.is_subdir:
-                subtable.main_table = self.main_table[subtable.SUB_DIRECTORY_ID]
-            self.sub_tables.append(subtable)
+    def __getitem__(self, path:str) -> 'FNT.Subtable':
+        assert isinstance(path, str)
+        return self.tree[path]
 
-    def __getitem__(self, path:str) -> int:
-        # TODO: Smoothen FNT/FAT implementation
-        raise NotImplementedError()
-
-class FAT:
+class FIMG: # Just a namespace to conform to standard
     @struct
-    class Entry:
-        START_ADDRESS: u32
-        END_ADDRESS:   u32
+    class Header:
+        MAGIC: Byte[4]
+        SIZE:  u32
 
         def __parse__(self) -> None:
-            self.SIZE = self.END_ADDRESS - self.START_ADDRESS
+            self.MAGIC = bytes(self.MAGIC).decode("ASCII")
 
         def __validate__(self) -> bool:
             return all([
-                self.END_ADDRESS >= self.START_ADDRESS,
+                self.MAGIC == "GMIF"
             ])
-
-    def __init__(self, data:bytes) -> None:
-        self.table:list[self.Entry] = []
-        while len(data) != 0:
-            self.table.append(self.Entry(data))
-            data = data[self.Entry.size():] # Slice/increment
-
-    def __getitem__(self, index:int) -> 'FAT.Entry':
-        # Slices not supported at the moment, must be int
-        assert isinstance(index, int)
-        return self.table[index]
