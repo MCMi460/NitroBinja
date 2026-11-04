@@ -1,6 +1,7 @@
 from .types   import *
 from .header  import *
 from .narc    import *
+from .arm     import *
 from .overlay import *
 
 class NDS:
@@ -18,22 +19,12 @@ class NDS:
         # Parse the file system
         self.fnt = FNT(data[self.header.FNT_OFFSET:self.header.FNT_OFFSET + self.header.FNT_SIZE])
         self.fat = FAT(data[self.header.FAT_OFFSET:self.header.FAT_OFFSET + self.header.FAT_SIZE])
+        assert is_valid(self.fnt) and is_valid(self.fat)
 
-        # Parse the overlay table
-        self.overlay_table:list[OverlayEntry] = list([
-            OverlayEntry(data[i:i + OverlayEntry.size()])
-            for i in range(
-                self.header.ARM9_OVERLAY_OFFSET,
-                self.header.ARM9_OVERLAY_OFFSET + self.header.ARM9_OVERLAY_SIZE,
-                OverlayEntry.size()
-            )
-        ])
-
-        # Copy to convenient overlays member
-        self.overlays:list[bytes] = list([
-            self[entry.FILE_ID]
-            for entry in self.overlay_table
-        ])
+        # Parse and read the ARM9/7
+        self.arm9 = ARM9(self, data)
+        self.arm7 = ARM7(self, data)
+        assert is_valid(self.arm9) and is_valid(self.arm7)
 
     def __getitem__(self, key:str | int) -> bytes:
         if isinstance(key, str):

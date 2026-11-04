@@ -58,15 +58,6 @@ def struct(cls):
         if parse and callable(parser):
             parser()
 
-    def size() -> int:
-        length = 0
-        for member, mem_cls in members.items():
-            if isinstance(mem_cls, Array):
-                length += len(mem_cls) * mem_cls.type.SIZE
-            else:
-                length += mem_cls.SIZE
-        return length
-
     def __len__(self) -> int:
         return size()
 
@@ -80,11 +71,32 @@ def struct(cls):
         fields = ", ".join(fields)
         return f"{cls.__name__}({fields})"
 
+    def size() -> int:
+        length = 0
+        for member, mem_cls in members.items():
+            if isinstance(mem_cls, Array):
+                length += len(mem_cls) * mem_cls.type.SIZE
+            else:
+                length += mem_cls.SIZE
+        return length
+
+    def offset(field:str) -> int:
+        cur = 0
+        for member, mem_cls in members.items():
+            if member == field:
+                return cur
+            elif isinstance(mem_cls, Array):
+                cur += mem_cls.type.SIZE * len(mem_cls)
+            else:
+                cur += mem_cls.SIZE
+        return -1
+
     # Set @struct standards
     cls.__init__ = __init__
     cls.__len__  = __len__
     cls.__repr__ = __repr__
     cls.size     = size
+    cls.offset   = offset
 
     # Create members property (note: not a mutable property)
     def members_getter(self) -> frozendict:
@@ -156,6 +168,8 @@ def bitfield(cls):
     return cls
 
 def is_valid(obj:object) -> bool:
+    if obj is None:
+        return False
     validate = getattr(obj, "__validate__", None)
     if callable(validate):
         try:

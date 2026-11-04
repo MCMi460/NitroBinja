@@ -21,8 +21,7 @@ class NDSView(BinaryView):
         container = NDS
         if is_valid(NDSiHeader(self.parent_view.read(0, NDSiHeader.size()))):
             container = NDSi
-        log_debug(f"Loading ROM {self.nds.header.ROM_CODE} in {type(self.nds).__name__} mode")
         self.nds = container(self.parent_view.read(self.parent_view.start, self.parent_view.length))
-
+        log_debug(f"Loaded ROM {self.nds.header.ROM_CODE} in {type(self.nds).__name__} mode")
 
 NDSView.register()
