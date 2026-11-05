@@ -1,4 +1,4 @@
-from .types import *
+from ..types import *
 
 # https://problemkaputt.de/gbatek-ds-cartridge-nitrorom-and-nitroarc-file-systems.htm
 @struct

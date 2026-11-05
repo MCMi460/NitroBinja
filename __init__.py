@@ -1,4 +1,4 @@
-from ntrbja.view import NDSView
+from ntrbja.binja.view import NDSView
 
 # Register the view
 NDSView.register()

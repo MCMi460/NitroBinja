@@ -1,4 +1,4 @@
-from .types import *
+from ..types     import *
 from .header     import NDSHeader
 from .overlay    import OverlayEntry
 from .algorithms import lz_reverse

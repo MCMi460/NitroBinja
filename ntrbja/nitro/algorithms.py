@@ -1,4 +1,4 @@
-from .types import *
+from ..types import *
 
 # https://problemkaputt.de/gbatek-bios-misc-functions.htm
 def crc16(data:bytes) -> int:
