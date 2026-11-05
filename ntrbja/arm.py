@@ -94,6 +94,14 @@ class ARM:
             data = lz_reverse(data)
         self.raw = data
 
+    def __validate__(self) -> bool:
+        return all([
+            len(self.overlays[idx]) == entry.RAM_SIZE
+            and entry.STATIC_INIT_START >= entry.RAM_ADDRESS
+            and entry.STATIC_INIT_END <= entry.RAM_ADDRESS + len(self.overlays[idx]) + entry.BSS_SIZE
+            for idx, entry in enumerate(self.overlay_table)
+        ])
+
 class ARM9(ARM):
     @staticmethod
     def fetch_overlay_bounds(header:NDSHeader) -> range:

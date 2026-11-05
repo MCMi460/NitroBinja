@@ -5,6 +5,7 @@ from .arm     import *
 from .overlay import *
 
 class NDS:
+    SYSCODE = "NTR"
     @classmethod
     def parse_header(cls, data:bytes) -> NDSHeader:
         return NDSHeader(data)
@@ -35,6 +36,7 @@ class NDS:
         return self.raw[fat_entry.START_ADDRESS:fat_entry.END_ADDRESS]
 
 class NDSi(NDS):
+    SYSCODE = "TWL"
     @staticmethod
     def parse_header(data:bytes) -> NDSiHeader:
         return NDSiHeader(data)

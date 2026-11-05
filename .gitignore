@@ -9,3 +9,4 @@ __pycache__/
 # Dev scripts
 install_extension.sh
 test.py
+testing/
