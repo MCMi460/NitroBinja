@@ -24,6 +24,9 @@ if sys.version_info < (3, 15):
 def struct(cls):
     members = cls.__annotations__
 
+    # Identifier
+    cls.__is_struct = True
+
     def __init__(self, data:bytes) -> None:
         # Conform non-bytes objects
         if not isinstance(data, bytes):
@@ -42,9 +45,15 @@ def struct(cls):
                     for idx in range(len(mem_cls)):
                         attr[idx] = cls(data[cur:cur + cls.SIZE])
                         cur += cls.SIZE
-                else:
+                elif is_struct(mem_cls):
+                    attr = mem_cls(data[cur:])
+                    cur += len(attr)
+                elif issubclass(mem_cls, Primitive):
                     attr = mem_cls(data[cur:cur + mem_cls.SIZE])
                     cur += attr.SIZE
+                else:
+                    raise TypeError("members of a struct must be one of types:\n"
+                    + "Array, @struct, Primitive")
             except AssertionError:
                 # Do not attempt to parse
                 parse = False
@@ -71,14 +80,11 @@ def struct(cls):
         fields = ", ".join(fields)
         return f"{cls.__name__}({fields})"
 
+    def __bytes__(self) -> bytes:
+        return b""
+
     def size() -> int:
-        length = 0
-        for member, mem_cls in members.items():
-            if isinstance(mem_cls, Array):
-                length += len(mem_cls) * mem_cls.type.SIZE
-            else:
-                length += mem_cls.SIZE
-        return length
+        return cls.offset("")
 
     def offset(field:str) -> int:
         cur = 0
@@ -87,16 +93,19 @@ def struct(cls):
                 return cur
             elif isinstance(mem_cls, Array):
                 cur += mem_cls.type.SIZE * len(mem_cls)
-            else:
+            elif is_struct(mem_cls):
+                cur += mem_cls.size()
+            elif issubclass(mem_cls, Primitive):
                 cur += mem_cls.SIZE
-        return -1
+        return cur
 
     # Set @struct standards
-    cls.__init__ = __init__
-    cls.__len__  = __len__
-    cls.__repr__ = __repr__
-    cls.size     = size
-    cls.offset   = offset
+    cls.__init__  = __init__
+    cls.__len__   = __len__
+    cls.__repr__  = __repr__
+    cls.__bytes__ = __bytes__
+    cls.size      = size
+    cls.offset    = offset
 
     # Create members property (note: not a mutable property)
     def members_getter(self) -> frozendict:
@@ -155,10 +164,22 @@ def bitfield(cls):
 
         return f"{cls.__name__}({fields})"
 
+    def __bytes__(self) -> bytes:
+        pos = data_int = 0
+        for field in members:
+            data_int += getattr(self, field) << pos
+            pos      += members[field]
+        return data_int.to_bytes(len(self), byteorder=self.byteorder)
+
+    def __int__(self) -> int:
+        return int.from_bytes(bytes(self), byteorder=self.byteorder)
+
     # Set @bitfield standards
-    cls.__init__ = __init__
-    cls.__len__  = __len__
-    cls.__repr__ = __repr__
+    cls.__init__   = __init__
+    cls.__len__    = __len__
+    cls.__repr__   = __repr__
+    cls.__bytes__  = __bytes__
+    cls.__int__    = __int__
 
     # Create fields property (note: not a mutable property)
     def fields_getter(self) -> frozendict:
@@ -178,9 +199,14 @@ def is_valid(obj:object) -> bool:
             return False
     return True
 
+def is_struct(obj:object) -> bool:
+    if obj is None:
+        return False
+    return bool(getattr(obj, "__is_struct", False))
+
 # Most primitive level types
 class Primitive:
-    SIZE: int = 0
+    SIZE:int = 0
 
     @classmethod
     def __class_getitem__(cls, size:int) -> 'Array':
@@ -238,13 +264,13 @@ class Array(list): # TODO: Use immutable tuples
         return data
 
 class Byte(Primitive):
-    SIZE: int = 1
+    SIZE:int = 1
 
 class Word(Primitive):
-    SIZE: int = 2
+    SIZE:int = 2
 
 class DoubleWord(Primitive):
-    SIZE: int = 4
+    SIZE:int = 4
 
 # Convenient type wrappers
 class u8(Byte, int):
@@ -267,3 +293,10 @@ class u32(DoubleWord, int):
 class s32(DoubleWord, int):
     def __new__(cls, data:bytes, *args, **kwargs) -> 's32':
         return int.__new__(cls, int(strct.unpack("<i", data)[0]), *args, **kwargs)
+
+# Enums
+from enum import Enum
+
+class CPU(Enum):
+    ARM7 = 0
+    ARM9 = 1

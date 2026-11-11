@@ -1,4 +1,5 @@
-from ntrbja.binja.view import NDSView
+from ntrbja.binja.view import NDSView, OverlayView
 
-# Register the view
+# Register the views
 NDSView.register()
+OverlayView.register()
