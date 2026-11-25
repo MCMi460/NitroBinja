@@ -6,7 +6,8 @@ __pycache__/
 # macOS
 .DS_Store
 
-# Dev scripts
+# Dev files, scripts, folders
 install_extension.sh
 test.py
-testing/
+test_*.*
+test*/

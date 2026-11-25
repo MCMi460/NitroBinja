@@ -7,18 +7,18 @@ if sys.version_info < (3, 15):
         def __init__(self, *args, **kwargs) -> None:
             super().__init__(*args, **kwargs)
 
-        def __mutate_fail__(self) -> None:
+        def __mutate_fail(self) -> None:
             raise TypeError(f"'{type(self)}' object does not support item assignment")
 
         # Override some of the standard dict mutation operators
         def __setitem__(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def __delitem__(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def update(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def clear(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
 
 # Meta
 def struct(cls):
