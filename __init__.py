@@ -17,6 +17,11 @@ PluginCommand.register_global(
     "Creates an NDS workshop by ROM lookup",
     search_new_workshop
 )
+PluginCommand.register_global(
+    "NitroBinja \\ Open module in Workshop",
+    "Opens a module's view in the currently loaded Workshop",
+    request_open_module
+)
 
 # Register shortcuts
 register_shortcuts()

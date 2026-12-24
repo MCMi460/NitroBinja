@@ -9,6 +9,9 @@ from ..types       import is_valid, CPU
 from pathlib       import Path
 from json          import dumps, loads
 
+# Global NDSWorkshop
+WORKSHOP:'NDSWorkshop' = None
+
 class NDSWorkshop:
     WORKSHOP_VERSION:int = 1
 
@@ -85,10 +88,11 @@ class NDSWorkshop:
         self.ovl7_count = metadata["ovl7_count"]
         self.ovl9_count = metadata["ovl9_count"]
         self.views      = []
+        self.views_open = []
 
         # Fill modules
-        self.view_7 = self._add_module_from_path(path / "ARM7.ntrm")
-        self.view_9 = self._add_module_from_path(path / "ARM9.ntrm")
+        self._add_module_from_path(path / "ARM7.ntrm")
+        self._add_module_from_path(path / "ARM9.ntrm")
         for i in range(self.ovl7_count):
             self._add_module_from_path(path / "overlays" / ("OVL7_%03d.ntrm" % i))
         for i in range(self.ovl9_count):

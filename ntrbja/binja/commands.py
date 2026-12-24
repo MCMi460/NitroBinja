@@ -1,9 +1,11 @@
 # Binja
-from binaryninja       import BinaryView, BinaryViewType, FileMetadata, execute_on_main_thread, log_debug, log_error
-from binaryninjaui     import FileContext, UIContext
+from binaryninja             import BinaryView, BinaryViewType, FileMetadata, execute_on_main_thread, log_debug, log_error
+from binaryninjaui           import FileContext, UIContext
+from binaryninja.interaction import get_large_choice_input
 # NitroBinja
 from .workshop         import NDSWorkshop
 from .view             import NitroModuleView
+from .module           import Module
 from ..nitro.header    import NDSHeader, NDSiHeader
 from ..nitro.nds       import NDS, NDSi
 from ..types           import is_valid
@@ -28,6 +30,7 @@ def search_load_workshop():
 
     # Set global and execute the view opening on the main thread
     WORKSHOP = workshop
+    workshop.views_open += [0, 1] # ARM7 & ARM9
     execute_on_main_thread(open_views)
 
 def search_new_workshop():
@@ -66,16 +69,39 @@ def search_new_workshop():
 
     # Set global and execute the view opening on the main thread
     WORKSHOP = workshop
+    workshop.views_open += [0, 1] # ARM7 & ARM9
+    execute_on_main_thread(open_views)
+
+def request_open_module():
+    # Require WORKSHOP to be initialized
+    assert WORKSHOP is not None
+
+    # Ask for user input
+    choice = get_large_choice_input(
+        "Select Module",
+        "Which module would you like to open?",
+        [ NitroModuleView._extrapolate_name(
+            Module(view.parent_view.read(view.parent_view.start, Module.Header.size()))
+        ) for view in WORKSHOP.views ]
+    )
+
+    # Add choice and open it
+    WORKSHOP.views_open.append(choice)
     execute_on_main_thread(open_views)
 
 def open_views() -> None:
     # Require WORKSHOP to be initialized
     assert WORKSHOP is not None
 
-    # Add views to the window
+    # Collect the UIContext
     ctx = UIContext.activeContext()
     assert ctx is not None
 
-    for view in (WORKSHOP.view_7, WORKSHOP.view_9):
+    # Add views to the window
+    for idx in WORKSHOP.views_open:
+        view = WORKSHOP.views[idx]
         fileCtx = FileContext(view.file, view, "", False, False)
         ctx.openFileContext(fileCtx)
+
+    # Clear the view backlist
+    WORKSHOP.views_open.clear()
