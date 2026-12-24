@@ -65,7 +65,10 @@ def struct(cls):
         # Call parser, if it exists
         parser = getattr(self, "__parse__", None)
         if parse and callable(parser):
-            parser()
+            try:
+                parser()
+            except:
+                setattr(self, "__is_invalid", True)
 
     def __len__(self) -> int:
         return size()
@@ -191,12 +194,18 @@ def bitfield(cls):
 def is_valid(obj:object) -> bool:
     if obj is None:
         return False
+
+    validity_override = bool(getattr(obj, "__is_invalid", False))
+    if validity_override:
+        return False
+
     validate = getattr(obj, "__validate__", None)
     if callable(validate):
         try:
             return bool(validate())
         except AttributeError:
             return False
+
     return True
 
 def is_struct(obj:object) -> bool:

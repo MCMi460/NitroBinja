@@ -1,7 +1,9 @@
 # Binja
-from binaryninja       import log_debug, log_error
+from binaryninja       import BinaryView, BinaryViewType, FileMetadata, execute_on_main_thread, log_debug, log_error
+from binaryninjaui     import FileContext, UIContext
 # NitroBinja
 from .workshop         import NDSWorkshop
+from .view             import NitroModuleView
 from ..nitro.header    import NDSHeader, NDSiHeader
 from ..nitro.nds       import NDS, NDSi
 from ..types           import is_valid
@@ -10,7 +12,12 @@ from PySide6.QtWidgets import QFileDialog
 # Python
 from pathlib           import Path
 
+# Global NDSWorkshop
+WORKSHOP:'NDSWorkshop' = None
+
 def search_load_workshop():
+    global WORKSHOP
+
     # Open Qt file dialog
     metadata_path, _ = QFileDialog.getOpenFileName(None, "Open NDS workshop", "", "NDS Workshop (workshop.json)")
     if not metadata_path:
@@ -19,7 +26,13 @@ def search_load_workshop():
     # Load the workshop
     workshop = NDSWorkshop.load_workshop(Path(metadata_path).parent)
 
+    # Set global and execute the view opening on the main thread
+    WORKSHOP = workshop
+    execute_on_main_thread(open_views)
+
 def search_new_workshop():
+    global WORKSHOP
+
     # Open Qt file dialog
     rom_path, _ = QFileDialog.getOpenFileName(None, "Open NDS ROM", "", "NDS ROM (*.nds)")
     if not rom_path:
@@ -50,3 +63,19 @@ def search_new_workshop():
 
     # Create a new workshop with the ROM
     workshop = NDSWorkshop.new_workshop(nds, workshop_path)
+
+    # Set global and execute the view opening on the main thread
+    WORKSHOP = workshop
+    execute_on_main_thread(open_views)
+
+def open_views() -> None:
+    # Require WORKSHOP to be initialized
+    assert WORKSHOP is not None
+
+    # Add views to the window
+    ctx = UIContext.activeContext()
+    assert ctx is not None
+
+    for view in (WORKSHOP.view_7, WORKSHOP.view_9):
+        fileCtx = FileContext(view.file, view, "", False, False)
+        ctx.openFileContext(fileCtx)

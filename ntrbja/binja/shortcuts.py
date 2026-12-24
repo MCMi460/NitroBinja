@@ -1,0 +1,63 @@
+# Binja
+from binaryninja       import *
+from binaryninjaui     import *
+# Qt
+from PySide6.QtWidgets import *
+from PySide6.QtGui     import *
+
+class Shortcut:
+    NAME:str = ""
+    DESC:str = ""
+    KEYS:str = ""
+
+    # Virtual functions
+    @staticmethod
+    def function(view:BinaryView, address:int) -> None:
+        raise NotImplementedError("abstract virtual function")
+
+    # Helper functions
+    @classmethod
+    def action_helper(cls, context:PluginCommandContext) -> None:
+        if context.binaryView is not None:
+            cls.function(context.binaryView, context.address)
+
+class ThumbFunc(Shortcut):
+    NAME:str = "Create THUMB function"
+    DESC:str = "Create and disassemble a THUMB function at this address"
+    KEYS:str = "Ctrl+Shift+D"
+
+    @staticmethod
+    def function(view:BinaryView, address:int) -> None:
+        if view is None:
+            return
+
+        # Don't overwrite existing functions
+        if view.get_function_at(address):
+            log_warn("Function exists at that address already!")
+            return
+
+        function = view.create_user_function(
+            address,
+            view.platform.get_related_platform(
+                Architecture["thumb2"]
+            )
+        )
+        if function is not None:
+            view.update_analysis()
+            log_info("Created function at address 0x%x" % address)
+        else:
+            log_warn("Failed to create a function at 0x%x!" % address)
+
+def register_shortcuts() -> None:
+    # Fill shortcut list
+    shortcuts:list[Shortcut] = [
+        ThumbFunc
+    ]
+
+    # Register shortcuts
+    for shortcut in shortcuts:
+        PluginCommand.register_for_address(
+            shortcut.NAME,
+            shortcut.DESC,
+            shortcut.function
+        )

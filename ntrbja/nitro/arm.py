@@ -40,7 +40,7 @@ class ARM:
                 self.AUTOLOAD_LIST_END >= self.AUTOLOAD_LIST_START
             ])
 
-    # Virtal functions
+    # Virtual functions
     @staticmethod
     def fetch_overlay_bounds(header:NDSHeader) -> range:
         raise NotImplementedError("abstract virtual function")

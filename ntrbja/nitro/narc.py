@@ -176,7 +176,7 @@ class FNT:
         def __validate__(self) -> bool:
             return self.__is_valid
 
-    def recurse(self, index:int, path:str = ""):
+    def _recurse(self, index:int, path:str = ""):
         table = self.Table(self.raw[index * self.Table.size():])
         assert is_valid(table)
 
@@ -193,7 +193,7 @@ class FNT:
             self.tree[path].append(sub_table.NAME)
             if sub_table.is_subdir:
                 self.tree[next_path] = []
-                self.recurse(sub_table.SUB_DIRECTORY_ID, next_path)
+                self._recurse(sub_table.SUB_DIRECTORY_ID, next_path)
             else:
                 self.tree[next_path] = file
             file += 1
@@ -205,7 +205,10 @@ class FNT:
         # Root node
         self.tree[""] = []
         # Recursively parse the file tree
-        self.recurse(0)
+        self._recurse(0)
+
+    def keys(self) -> list[str]:
+        return self.tree.keys()
 
     def __getitem__(self, path:str) -> 'FNT.Subtable':
         assert isinstance(path, str)

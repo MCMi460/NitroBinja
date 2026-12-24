@@ -1,12 +1,13 @@
 # Binja
-from binaryninja import *
+from binaryninja   import *
+from binaryninjaui import FileContext
 # NitroBinja
-from .module     import Module
-from ..nitro.nds import NDS, NDSi
-from ..types     import is_valid, CPU
+from .module       import Module
+from ..nitro.nds   import NDS, NDSi
+from ..types       import is_valid, CPU
 # Python
-from pathlib     import Path
-from json        import dumps, loads
+from pathlib       import Path
+from json          import dumps, loads
 
 class NDSWorkshop:
     WORKSHOP_VERSION:int = 1
@@ -15,7 +16,7 @@ class NDSWorkshop:
     #modules:list[Module] = []
 
     @staticmethod
-    def new_workshop(nds:NDS, workshop_path:Path) -> None:
+    def new_workshop(nds:NDS, workshop_path:Path) -> 'NDSWorkshop':
         assert isinstance(nds, NDS) and isinstance(workshop_path, Path)
 
         # Make directory and subdirectories if they don't already exist
@@ -67,7 +68,7 @@ class NDSWorkshop:
         return NDSWorkshop.load_workshop(workshop_path)
 
     @staticmethod
-    def load_workshop(workshop_path:Path) -> None:
+    def load_workshop(workshop_path:Path) -> 'NDSWorkshop':
         assert isinstance(workshop_path, Path)
 
         with open(workshop_path / "workshop.json", "r") as file:
@@ -83,22 +84,23 @@ class NDSWorkshop:
         self.path       = path
         self.ovl7_count = metadata["ovl7_count"]
         self.ovl9_count = metadata["ovl9_count"]
-        self.modules    = []
         self.views      = []
 
         # Fill modules
-        self._add_module_from_path(path / "ARM7.ntrm")
-        self._add_module_from_path(path / "ARM9.ntrm")
+        self.view_7 = self._add_module_from_path(path / "ARM7.ntrm")
+        self.view_9 = self._add_module_from_path(path / "ARM9.ntrm")
         for i in range(self.ovl7_count):
             self._add_module_from_path(path / "overlays" / ("OVL7_%03d.ntrm" % i))
         for i in range(self.ovl9_count):
             self._add_module_from_path(path / "overlays" / ("OVL9_%03d.ntrm" % i))
 
-    def _add_module_from_path(self, path:Path) -> None:
+    def _add_module_from_path(self, path:Path) -> 'NitroModuleView':
         with open(path, "rb") as file:
-            module = Module(file.read())
-            assert is_valid(module)
-            self.modules.append(module)
+            assert is_valid(Module(file.read()))
+            module_view = load(str(path))
+            assert module_view is not None and module_view.view_type == "NTRM"
+            self.attach_view(module_view)
+        return module_view
 
     def attach_view(self, view:BinaryView) -> None:
         self.views.append(view)

@@ -1,12 +1,10 @@
-from binaryninja           import BinaryViewType, PluginCommand
-from ntrbja.binja.view     import NDSView, nitro_load_callback
-from ntrbja.binja.commands import *
+from binaryninja            import PluginCommand, execute_on_main_thread
+from ntrbja.binja.view      import NitroModuleView
+from ntrbja.binja.commands  import *
+from ntrbja.binja.shortcuts import register_shortcuts
 
 # Register the view
-NDSView.register()
-
-# Add view finalized event callback
-BinaryViewType.add_binaryview_finalized_event(nitro_load_callback)
+NitroModuleView.register()
 
 # Add plugin commands
 PluginCommand.register_global(
@@ -19,3 +17,6 @@ PluginCommand.register_global(
     "Creates an NDS workshop by ROM lookup",
     search_new_workshop
 )
+
+# Register shortcuts
+register_shortcuts()
