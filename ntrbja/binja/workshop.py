@@ -2,6 +2,7 @@
 from binaryninja   import *
 from binaryninjaui import FileContext
 # NitroBinja
+from .status       import update_status
 from .module       import Module
 from ..nitro.nds   import NDS, NDSi
 from ..types       import is_valid, CPU
@@ -9,14 +10,11 @@ from ..types       import is_valid, CPU
 from pathlib       import Path
 from json          import dumps, loads
 
-# Global NDSWorkshop
-WORKSHOP:'NDSWorkshop' = None
-
 class NDSWorkshop:
-    WORKSHOP_VERSION:int = 1
+    WORKSHOP_VERSION:int = 2
 
     # Static variables
-    #modules:list[Module] = []
+    INSTANCE:'NDSWorkshop' = None
 
     @staticmethod
     def new_workshop(nds:NDS, workshop_path:Path) -> 'NDSWorkshop':
@@ -63,9 +61,10 @@ class NDSWorkshop:
 
         with open(workshop_path / "workshop.json", "w+") as file:
             file.write(dumps({
-                "version": NDSWorkshop.WORKSHOP_VERSION,
+                "version":    NDSWorkshop.WORKSHOP_VERSION,
                 "ovl7_count": len(nds.arm7.overlays),
-                "ovl9_count": len(nds.arm9.overlays)
+                "ovl9_count": len(nds.arm9.overlays),
+                "rom_code":   nds.header.ROM_CODE
             }, indent = 4))
 
         return NDSWorkshop.load_workshop(workshop_path)
@@ -84,27 +83,48 @@ class NDSWorkshop:
         assert isinstance(path, Path) and isinstance(metadata, dict)
 
         # Initialize member variables
-        self.path       = path
-        self.ovl7_count = metadata["ovl7_count"]
-        self.ovl9_count = metadata["ovl9_count"]
-        self.views      = []
-        self.views_open = []
+        self.path         = path
+        self.rom_code     = metadata["rom_code"]
+        self.ovl7_count   = metadata["ovl7_count"]
+        self.ovl9_count   = metadata["ovl9_count"]
+        self.paths        = []
+        self.views        = []
+        self.view_backlog = []
 
         # Fill modules
-        self._add_module_from_path(path / "ARM7.ntrm")
-        self._add_module_from_path(path / "ARM9.ntrm")
+        self.paths.append(path / "ARM7.ntrm")
+        self.paths.append(path / "ARM9.ntrm")
         for i in range(self.ovl7_count):
-            self._add_module_from_path(path / "overlays" / ("OVL7_%03d.ntrm" % i))
+            self.paths.append(path / "overlays" / ("OVL7_%03d.ntrm" % i))
         for i in range(self.ovl9_count):
-            self._add_module_from_path(path / "overlays" / ("OVL9_%03d.ntrm" % i))
+            self.paths.append(path / "overlays" / ("OVL9_%03d.ntrm" % i))
 
-    def _add_module_from_path(self, path:Path) -> 'NitroModuleView':
-        with open(path, "rb") as file:
-            assert is_valid(Module(file.read()))
-            module_view = load(str(path))
-            assert module_view is not None and module_view.view_type == "NTRM"
-            self.attach_view(module_view)
-        return module_view
+        # Update the status widget
+        update_status("NDSWorkshop: %s" % self.rom_code)
 
     def attach_view(self, view:BinaryView) -> None:
+        assert view is not None and view.view_type == "NTRM"
         self.views.append(view)
+
+    def detach_view(self, view:BinaryView) -> bool:
+        assert view is not None and view.view_type == "NTRM"
+        if view in self.views:
+            self.views.remove(view)
+            return True
+        return False
+
+    # Doesn't actually do much of anything right now
+    def close(self) -> None:
+        # Detach views
+        for view in self.views:
+            self.detach_view(view)
+
+        # Remove instance
+        if self == self.INSTANCE:
+            NDSWorkshop.INSTANCE = None
+
+        # Update the status widget
+        update_status("NDSWorkshop: Closed")
+
+    def __del__(self) -> None:
+        self.close()

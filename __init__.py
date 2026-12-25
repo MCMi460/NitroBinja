@@ -1,10 +1,17 @@
-from binaryninja            import PluginCommand, execute_on_main_thread
-from ntrbja.binja.view      import NitroModuleView
+from binaryninja            import BinaryViewType, PluginCommand, execute_on_main_thread
+from binaryninjaui          import UIContext
+from ntrbja.binja.view      import NitroModuleView, nitro_load_callback, NotificationListener
 from ntrbja.binja.commands  import *
 from ntrbja.binja.shortcuts import register_shortcuts
 
 # Register the view
 NitroModuleView.register()
+
+# Add view finalized event callback
+BinaryViewType.add_binaryview_finalized_event(nitro_load_callback)
+
+# Add UIContextNotification event callbacks
+notification_listener = NotificationListener()
 
 # Add plugin commands
 PluginCommand.register_global(
