@@ -1,5 +1,5 @@
 # Binja
-from binaryninja             import execute_on_main_thread, log_debug, log_error
+from binaryninja             import execute_on_main_thread
 from binaryninja.interaction import get_large_choice_input
 # NitroBinja
 from .workshop         import NDSWorkshop
@@ -8,12 +8,17 @@ from .module           import Module
 from ..nitro.header    import NDSHeader, NDSiHeader
 from ..nitro.nds       import NDS, NDSi
 from ..types           import is_valid
+from ..util            import log_info, log_debug, log_warn, log_error, log_alert
 # Qt
 from PySide6.QtWidgets import QFileDialog
 # Python
 from pathlib           import Path
 
 def search_load_workshop():
+    if NDSWorkshop.INSTANCE is not None:
+        log_error("Close existing workshop before opening a new one!")
+        return
+
     # Open Qt file dialog
     metadata_path, _ = QFileDialog.getOpenFileName(None, "Open NDS workshop", "", "NDS Workshop (workshop.json)")
     if not metadata_path:
@@ -28,6 +33,10 @@ def search_load_workshop():
     execute_on_main_thread(open_views)
 
 def search_new_workshop():
+    if NDSWorkshop.INSTANCE is not None:
+        log_error("Close existing workshop before opening a new one!")
+        return
+
     # Open Qt file dialog
     rom_path, _ = QFileDialog.getOpenFileName(None, "Open NDS ROM", "", "NDS ROM (*.nds)")
     if not rom_path:
@@ -66,7 +75,9 @@ def search_new_workshop():
 
 def request_open_module():
     # Require NDSWorkshop.INSTANCE to be initialized
-    assert NDSWorkshop.INSTANCE is not None
+    if NDSWorkshop.INSTANCE is None:
+        log_error("Open an NDSWorkshop instance first before attempting to load a module!")
+        return
 
     # Ask for user input
     choice = get_large_choice_input(

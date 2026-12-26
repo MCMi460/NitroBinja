@@ -6,6 +6,7 @@ from .status       import update_status
 from .module       import Module
 from ..nitro.nds   import NDS, NDSi
 from ..types       import is_valid, CPU
+from ..util        import log_info, log_debug, log_warn, log_error, log_alert
 # Python
 from pathlib       import Path
 from json          import dumps, loads

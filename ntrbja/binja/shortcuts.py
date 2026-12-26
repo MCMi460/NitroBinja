@@ -3,6 +3,7 @@ from binaryninja       import *
 from binaryninjaui     import *
 # NitroBinja
 from ..types           import classproperty
+from ..util            import log_info, log_debug, log_warn, log_error, log_alert
 # Qt
 from PySide6.QtWidgets import *
 from PySide6.QtGui     import *
@@ -53,6 +54,7 @@ class ThumbFunc(Shortcut):
         else:
             log_warn("Failed to create a function at 0x%x!" % address)
 
+# https://docs.binary.ninja/dev/cookbook.html#plugin-development-ui
 def register_shortcuts() -> None:
     # Fill shortcut list
     shortcuts:list[Shortcut] = [

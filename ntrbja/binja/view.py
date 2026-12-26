@@ -7,6 +7,7 @@ from .module        import Module
 from ..nitro.nds    import NDS, NDSi
 from ..nitro.header import NDSHeader, NDSiHeader
 from ..types        import is_valid
+from ..util         import log_info, log_debug, log_warn, log_error, log_alert
 # Python
 from pathlib        import Path
 
@@ -202,7 +203,7 @@ def nitro_load_callback(view:BinaryView):
                 NDSWorkshop.INSTANCE.attach_view(view)
                 log_debug("Attached new view to existing NDSWorkshop")
         else:
-            log_warning("New module loaded is not a member of the current NDSWorkshop")
+            log_warn("New module loaded is not a member of the current NDSWorkshop")
 
 class NotificationListener(UIContextNotification):
     def __init__(self) -> None:
@@ -216,11 +217,19 @@ class NotificationListener(UIContextNotification):
         meta = file.getMetadata()
         path = Path(meta.original_filename)
 
-        # Check if the file is open
-        if fetch_workshop_path(path) is not None and is_file_open(path):
-            # And if so, then deny the offending new file
-            log_warn("A duplicate file has been blocked from opening")
-            return False
+        # Fetch the workshop and its path
+        workshop      = NDSWorkshop.INSTANCE
+        workshop_path = fetch_workshop_path(path)
+        if workshop_path is not None:
+            # Check if the file is open
+            if is_file_open(path):
+                # And if so, then deny the offending new file
+                log_warn("A duplicate file has been blocked from opening")
+                return False
+            # Do not allow modules from other workshops, either
+            elif workshop is not None and workshop_path.resolve() != workshop.path.resolve():
+                log_warn("Do not open module outside of current NDSWorkshop")
+                return False
 
         # Otherwise, opening is fine
         return True
