@@ -100,7 +100,7 @@ class NDSWorkshop:
             self.paths.append(path / "overlays" / ("OVL9_%03d.ntrm" % i))
 
         # Update the status widget
-        update_status("NDSWorkshop: %s" % self.rom_code)
+        update_status("NDSWorkshop: %s" % self.rom_code, self.path)
 
     def attach_view(self, view:BinaryView) -> None:
         assert view is not None and view.view_type == "NTRM"
@@ -124,7 +124,7 @@ class NDSWorkshop:
             NDSWorkshop.INSTANCE = None
 
         # Update the status widget
-        update_status("NDSWorkshop: Closed")
+        update_status()
 
     def __del__(self) -> None:
         self.close()

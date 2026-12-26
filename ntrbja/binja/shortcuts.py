@@ -1,6 +1,8 @@
 # Binja
 from binaryninja       import *
 from binaryninjaui     import *
+# NitroBinja
+from ..types           import classproperty
 # Qt
 from PySide6.QtWidgets import *
 from PySide6.QtGui     import *
@@ -20,11 +22,14 @@ class Shortcut:
     def action_helper(cls, context:PluginCommandContext) -> None:
         if context.binaryView is not None:
             cls.function(context.binaryView, context.address)
+    @classproperty
+    def ACTION(cls) -> str:
+        return "NitroShortcut: %s" % cls.NAME
 
 class ThumbFunc(Shortcut):
     NAME:str = "Create THUMB function"
     DESC:str = "Create and disassemble a THUMB function at this address"
-    KEYS:str = "Ctrl+Shift+D"
+    KEYS:str = "F12"
 
     @staticmethod
     def function(view:BinaryView, address:int) -> None:
@@ -61,3 +66,14 @@ def register_shortcuts() -> None:
             shortcut.DESC,
             shortcut.function
         )
+
+        # Add UIAction for hotkey
+        UIAction.registerAction(
+            shortcut.ACTION,
+            QKeySequence(shortcut.KEYS)
+        )
+        UIActionHandler.globalActions().bindAction(
+            shortcut.ACTION,
+            UIAction(shortcut.action_helper)
+        )
+        Menu.mainMenu("Plugins").addAction(shortcut.ACTION, "Plugins")

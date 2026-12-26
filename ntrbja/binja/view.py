@@ -31,7 +31,7 @@ def open_views() -> None:
                     if frame:
                         view_type = next(
                             ( vType for vType in frame.getAvailableTypes()
-                            if vType.endswith(BinaryViewType["NTRM"].name) ),
+                            if vType.endswith(BinaryViewType[NitroModuleView.name].name) ),
                             None
                         )
                         if view_type is not None:
@@ -49,6 +49,69 @@ def open_views() -> None:
 
     # Clear the view backlist
     NDSWorkshop.INSTANCE.view_backlog.clear()
+
+def close_view(view:BinaryView) -> None:
+    def handle_close():
+        # Collect the UIContext
+        ctx = UIContext.activeContext()
+        assert ctx is not None
+
+        # Loop through all tabs to find view
+        for tab in ctx.getTabs():
+            # Fetch the frame
+            frame = ctx.getViewFrameForTab(tab)
+            if frame is None:
+                continue
+
+            # Then the matching view
+            match_view = frame.getCurrentBinaryView()
+            if match_view is None:
+                continue
+
+            # Then match against the path
+            if Path(match_view.file.original_filename).resolve() == Path(view.file.original_filename).resolve():
+                ctx.closeTab(tab)
+
+    # Execute on the main thread
+    execute_on_main_thread(handle_close)
+
+def is_file_open(path:Path) -> bool:
+    # Iterate the UIContexts
+    for ctx in UIContext.allContexts():
+        # Loop through all tabs to find view
+        for tab in ctx.getTabs():
+            # Fetch the frame
+            frame = ctx.getViewFrameForTab(tab)
+            if frame is None:
+                continue
+
+            # Then the matching view
+            match_view = frame.getCurrentBinaryView()
+            if match_view is None:
+                continue
+
+            # Then match against the path
+            if Path(match_view.file.original_filename).resolve() == path.resolve():
+                return True
+
+    # Could not find an open tab with that file path
+    return False
+
+def fetch_workshop_path(path:Path) -> Path | None:
+    assert path.is_file()
+
+    if path.stem.startswith("ARM"):
+        path = path.parent
+    elif path.stem.startswith("OVL"):
+        if path.parent.name == "overlays":
+            path = path.parent.parent
+
+    if not path.is_dir():
+        return None
+    if not (path / "workshop.json").is_file():
+        return None
+
+    return path
 
 class NitroModuleView(BinaryView):
     name = "NTRM"
@@ -115,28 +178,29 @@ class NitroModuleView(BinaryView):
 
 def nitro_load_callback(view:BinaryView):
     # Guard NTR callbacks
-    if view.view_type != "NTRM": return
+    if view.view_type != NitroModuleView.name: return
 
     # Check if module belongs to an existing workshop
-    path = Path(view.file.original_filename)
-    assert path.is_file()
-    if path.stem.startswith("ARM"):
-        path = path.parent
-    elif path.stem.startswith("OVL"):
-        if path.parent.name == "overlays":
-            path = path.parent.parent
-    if not path.is_dir(): return
-    if not (path / "workshop.json").is_file(): return
+    path = fetch_workshop_path(Path(view.file.original_filename))
+    if path is None: return
 
     # Workshop initialization branch
     if NDSWorkshop.INSTANCE is None:
         # Load the workshop and set the static variable
         NDSWorkshop.INSTANCE = NDSWorkshop.load_workshop(path)
+        NDSWorkshop.INSTANCE.attach_view(view)
         log_debug("Loaded NDSWorkshop from module path")
     else:
         if path.resolve() == NDSWorkshop.INSTANCE.path:
-            NDSWorkshop.INSTANCE.attach_view(view)
-            log_debug("Attached new view to existing NDSWorkshop")
+            if view.file.original_filename in [
+                view.file.original_filename
+                for view in NDSWorkshop.INSTANCE.views
+                ]:
+                log_warn("A duplicate view cannot be opened!")
+                #close_view(view)
+            else:
+                NDSWorkshop.INSTANCE.attach_view(view)
+                log_debug("Attached new view to existing NDSWorkshop")
         else:
             log_warning("New module loaded is not a member of the current NDSWorkshop")
 
@@ -148,11 +212,24 @@ class NotificationListener(UIContextNotification):
     def __del__(self) -> None:
         UIContext.unregisterNotification(self)
 
+    def OnBeforeOpenFile(self, context:UIContext, file:FileContext) -> bool:
+        meta = file.getMetadata()
+        path = Path(meta.original_filename)
+
+        # Check if the file is open
+        if fetch_workshop_path(path) is not None and is_file_open(path):
+            # And if so, then deny the offending new file
+            log_warn("A duplicate file has been blocked from opening")
+            return False
+
+        # Otherwise, opening is fine
+        return True
+
     def OnBeforeCloseFile(self, context:UIContext, file:FileContext, frame:ViewFrame) -> bool:
         if frame:
             view = frame.getCurrentBinaryView()
             workshop = NDSWorkshop.INSTANCE
-            if view is not None and view.view_type == "NTRM" and workshop is not None:
+            if view is not None and view.view_type == NitroModuleView.name and workshop is not None:
                 workshop.detach_view(view)
                 if len(workshop.views) == 0:
                     log_debug("Closing NDSWorkshop")

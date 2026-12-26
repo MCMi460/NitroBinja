@@ -191,6 +191,14 @@ def bitfield(cls):
 
     return cls
 
+class classproperty:
+    def __init__(self, get:callable) -> None:
+        self.get = get
+
+    def __get__(self, _, owner:type = None):
+        assert owner is not None
+        return self.get(owner)
+
 def is_valid(obj:object) -> bool:
     if obj is None:
         return False
