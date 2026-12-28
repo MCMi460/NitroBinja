@@ -1,4 +1,4 @@
-from .types   import *
+from ..types  import *
 from .header  import *
 from .narc    import *
 from .arm     import *

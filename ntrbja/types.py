@@ -7,22 +7,25 @@ if sys.version_info < (3, 15):
         def __init__(self, *args, **kwargs) -> None:
             super().__init__(*args, **kwargs)
 
-        def __mutate_fail__(self) -> None:
+        def __mutate_fail(self) -> None:
             raise TypeError(f"'{type(self)}' object does not support item assignment")
 
         # Override some of the standard dict mutation operators
         def __setitem__(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def __delitem__(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def update(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
         def clear(self, *args, **kwargs) -> None:
-            self.__mutate_fail__()
+            self.__mutate_fail()
 
 # Meta
 def struct(cls):
     members = cls.__annotations__
+
+    # Identifier
+    cls.__is_struct = True
 
     def __init__(self, data:bytes) -> None:
         # Conform non-bytes objects
@@ -42,9 +45,15 @@ def struct(cls):
                     for idx in range(len(mem_cls)):
                         attr[idx] = cls(data[cur:cur + cls.SIZE])
                         cur += cls.SIZE
-                else:
+                elif is_struct(mem_cls):
+                    attr = mem_cls(data[cur:])
+                    cur += len(attr)
+                elif issubclass(mem_cls, Primitive):
                     attr = mem_cls(data[cur:cur + mem_cls.SIZE])
                     cur += attr.SIZE
+                else:
+                    raise TypeError("members of a struct must be one of types:\n"
+                    + "Array, @struct, Primitive")
             except AssertionError:
                 # Do not attempt to parse
                 parse = False
@@ -56,7 +65,10 @@ def struct(cls):
         # Call parser, if it exists
         parser = getattr(self, "__parse__", None)
         if parse and callable(parser):
-            parser()
+            try:
+                parser()
+            except:
+                setattr(self, "__is_invalid", True)
 
     def __len__(self) -> int:
         return size()
@@ -71,14 +83,11 @@ def struct(cls):
         fields = ", ".join(fields)
         return f"{cls.__name__}({fields})"
 
+    def __bytes__(self) -> bytes:
+        return b""
+
     def size() -> int:
-        length = 0
-        for member, mem_cls in members.items():
-            if isinstance(mem_cls, Array):
-                length += len(mem_cls) * mem_cls.type.SIZE
-            else:
-                length += mem_cls.SIZE
-        return length
+        return cls.offset("")
 
     def offset(field:str) -> int:
         cur = 0
@@ -87,16 +96,19 @@ def struct(cls):
                 return cur
             elif isinstance(mem_cls, Array):
                 cur += mem_cls.type.SIZE * len(mem_cls)
-            else:
+            elif is_struct(mem_cls):
+                cur += mem_cls.size()
+            elif issubclass(mem_cls, Primitive):
                 cur += mem_cls.SIZE
-        return -1
+        return cur
 
     # Set @struct standards
-    cls.__init__ = __init__
-    cls.__len__  = __len__
-    cls.__repr__ = __repr__
-    cls.size     = size
-    cls.offset   = offset
+    cls.__init__  = __init__
+    cls.__len__   = __len__
+    cls.__repr__  = __repr__
+    cls.__bytes__ = __bytes__
+    cls.size      = size
+    cls.offset    = offset
 
     # Create members property (note: not a mutable property)
     def members_getter(self) -> frozendict:
@@ -155,10 +167,22 @@ def bitfield(cls):
 
         return f"{cls.__name__}({fields})"
 
+    def __bytes__(self) -> bytes:
+        pos = data_int = 0
+        for field in members:
+            data_int += getattr(self, field) << pos
+            pos      += members[field]
+        return data_int.to_bytes(len(self), byteorder=self.byteorder)
+
+    def __int__(self) -> int:
+        return int.from_bytes(bytes(self), byteorder=self.byteorder)
+
     # Set @bitfield standards
-    cls.__init__ = __init__
-    cls.__len__  = __len__
-    cls.__repr__ = __repr__
+    cls.__init__   = __init__
+    cls.__len__    = __len__
+    cls.__repr__   = __repr__
+    cls.__bytes__  = __bytes__
+    cls.__int__    = __int__
 
     # Create fields property (note: not a mutable property)
     def fields_getter(self) -> frozendict:
@@ -167,23 +191,42 @@ def bitfield(cls):
 
     return cls
 
+class classproperty:
+    def __init__(self, get:callable) -> None:
+        self.get = get
+
+    def __get__(self, _, owner:type = None):
+        assert owner is not None
+        return self.get(owner)
+
 def is_valid(obj:object) -> bool:
     if obj is None:
         return False
+
+    validity_override = bool(getattr(obj, "__is_invalid", False))
+    if validity_override:
+        return False
+
     validate = getattr(obj, "__validate__", None)
     if callable(validate):
         try:
             return bool(validate())
         except AttributeError:
             return False
+
     return True
+
+def is_struct(obj:object) -> bool:
+    if obj is None:
+        return False
+    return bool(getattr(obj, "__is_struct", False))
 
 # Most primitive level types
 class Primitive:
-    SIZE: int = 0
+    SIZE:int = 0
 
     @classmethod
-    def __class_getitem__(cls, size:int) -> 'Array':
+    def __class_getitem__(cls, size:int) -> "Array":
         return Array(type=cls, length=size)
 
     def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
@@ -225,7 +268,7 @@ class Array(list): # TODO: Use immutable tuples
     def __len__(self) -> int:
         return self.length
 
-    def __getitem__(self, index:int | slice) -> 'Array':
+    def __getitem__(self, index:int | slice) -> "Array":
         if isinstance(index, slice):
             section = super().__getitem__(index)
             return Array(section, type=self.type, length=len(section))
@@ -238,32 +281,39 @@ class Array(list): # TODO: Use immutable tuples
         return data
 
 class Byte(Primitive):
-    SIZE: int = 1
+    SIZE:int = 1
 
 class Word(Primitive):
-    SIZE: int = 2
+    SIZE:int = 2
 
 class DoubleWord(Primitive):
-    SIZE: int = 4
+    SIZE:int = 4
 
 # Convenient type wrappers
 class u8(Byte, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u8':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u8":
         return int.__new__(cls, int(strct.unpack("<B", data)[0]), *args, **kwargs)
 class s8(Byte, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's8':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s8":
         return int.__new__(cls, int(strct.unpack("<b", data)[0]), *args, **kwargs)
 
 class u16(Word, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u16':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u16":
         return int.__new__(cls, int(strct.unpack("<H", data)[0]), *args, **kwargs)
 class s16(Word, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's16':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s16":
         return int.__new__(cls, int(strct.unpack("<h", data)[0]), *args, **kwargs)
 
 class u32(DoubleWord, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u32':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u32":
         return int.__new__(cls, int(strct.unpack("<I", data)[0]), *args, **kwargs)
 class s32(DoubleWord, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's32':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s32":
         return int.__new__(cls, int(strct.unpack("<i", data)[0]), *args, **kwargs)
+
+# Enums
+from enum import Enum
+
+class CPU(Enum):
+    ARM7 = 0
+    ARM9 = 1

@@ -1,4 +1,4 @@
-from .types import *
+from ..types     import *
 from .header     import NDSHeader
 from .overlay    import OverlayEntry
 from .algorithms import lz_reverse
@@ -40,7 +40,7 @@ class ARM:
                 self.AUTOLOAD_LIST_END >= self.AUTOLOAD_LIST_START
             ])
 
-    # Virtal functions
+    # Virtual functions
     @staticmethod
     def fetch_overlay_bounds(header:NDSHeader) -> range:
         raise NotImplementedError("abstract virtual function")
@@ -67,7 +67,7 @@ class ARM:
             return None
         return params(data[offset - params.offset("LITTLE_MAGIC"):])
 
-    def __init__(self, parent:'NDS', data:bytes) -> None:
+    def __init__(self, parent:"NDS", data:bytes) -> None:
         # Parse the overlay table
         self.overlay_table:list[OverlayEntry] = list([
             OverlayEntry(data[i:i + OverlayEntry.size()])
@@ -87,11 +87,13 @@ class ARM:
 
         # Parse module parameters
         self.params = self.scan_module_parameters(data)
-        assert is_valid(self.params)
+        if self.params is not None:
+            assert is_valid(self.params)
 
-        if self.params.COMPRESSED_END != 0:
-            # Attempt to decompress the binary
-            data = lz_reverse(data)
+            if self.params.COMPRESSED_END != 0:
+                # Attempt to decompress the binary
+                data = lz_reverse(data)
+
         self.raw = data
 
     def __validate__(self) -> bool:

@@ -1,4 +1,4 @@
-from .types import *
+from ..types     import *
 from .algorithms import crc16
 
 # https://problemkaputt.de/gbatek-ds-cartridge-header.htm
