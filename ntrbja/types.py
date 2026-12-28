@@ -226,7 +226,7 @@ class Primitive:
     SIZE:int = 0
 
     @classmethod
-    def __class_getitem__(cls, size:int) -> 'Array':
+    def __class_getitem__(cls, size:int) -> "Array":
         return Array(type=cls, length=size)
 
     def __init__(self, data:bytes, *, byteorder:str = "little") -> None:
@@ -268,7 +268,7 @@ class Array(list): # TODO: Use immutable tuples
     def __len__(self) -> int:
         return self.length
 
-    def __getitem__(self, index:int | slice) -> 'Array':
+    def __getitem__(self, index:int | slice) -> "Array":
         if isinstance(index, slice):
             section = super().__getitem__(index)
             return Array(section, type=self.type, length=len(section))
@@ -291,24 +291,24 @@ class DoubleWord(Primitive):
 
 # Convenient type wrappers
 class u8(Byte, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u8':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u8":
         return int.__new__(cls, int(strct.unpack("<B", data)[0]), *args, **kwargs)
 class s8(Byte, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's8':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s8":
         return int.__new__(cls, int(strct.unpack("<b", data)[0]), *args, **kwargs)
 
 class u16(Word, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u16':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u16":
         return int.__new__(cls, int(strct.unpack("<H", data)[0]), *args, **kwargs)
 class s16(Word, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's16':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s16":
         return int.__new__(cls, int(strct.unpack("<h", data)[0]), *args, **kwargs)
 
 class u32(DoubleWord, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 'u32':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "u32":
         return int.__new__(cls, int(strct.unpack("<I", data)[0]), *args, **kwargs)
 class s32(DoubleWord, int):
-    def __new__(cls, data:bytes, *args, **kwargs) -> 's32':
+    def __new__(cls, data:bytes, *args, **kwargs) -> "s32":
         return int.__new__(cls, int(strct.unpack("<i", data)[0]), *args, **kwargs)
 
 # Enums

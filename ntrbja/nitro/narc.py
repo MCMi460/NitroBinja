@@ -104,7 +104,7 @@ class FAT:
     def __len__(self) -> int:
         return len(self.table)
 
-    def __getitem__(self, index:int) -> 'FAT.Entry':
+    def __getitem__(self, index:int) -> "FAT.Entry":
         # Slices not supported at the moment, must be int
         assert isinstance(index, int)
         return self.table[index]
@@ -210,7 +210,7 @@ class FNT:
     def keys(self) -> list[str]:
         return self.tree.keys()
 
-    def __getitem__(self, path:str) -> 'FNT.Subtable':
+    def __getitem__(self, path:str) -> "FNT.Subtable":
         assert isinstance(path, str)
         return self.tree[path]
 

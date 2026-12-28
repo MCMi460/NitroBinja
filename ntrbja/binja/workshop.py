@@ -15,10 +15,10 @@ class NDSWorkshop:
     WORKSHOP_VERSION:int = 2
 
     # Static variables
-    INSTANCE:'NDSWorkshop' = None
+    INSTANCE:"NDSWorkshop" = None
 
     @staticmethod
-    def new_workshop(nds:NDS, workshop_path:Path) -> 'NDSWorkshop':
+    def new_workshop(nds:NDS, workshop_path:Path) -> "NDSWorkshop":
         assert isinstance(nds, NDS) and isinstance(workshop_path, Path)
 
         # Make directory and subdirectories if they don't already exist
@@ -71,7 +71,7 @@ class NDSWorkshop:
         return NDSWorkshop.load_workshop(workshop_path)
 
     @staticmethod
-    def load_workshop(workshop_path:Path) -> 'NDSWorkshop':
+    def load_workshop(workshop_path:Path) -> "NDSWorkshop":
         assert isinstance(workshop_path, Path)
 
         with open(workshop_path / "workshop.json", "r") as file:
