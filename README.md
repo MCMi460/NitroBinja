@@ -1,6 +1,6 @@
 # NitroBinja
 
-*"nitrobinja is pretty cool"* - An unwitting attestor.
+*"nitrobinja is pretty cool"* - An unwitting attestor ([@spotlightishere](https://github.com/spotlightishere))
 
 ## What is this?
 
@@ -21,6 +21,13 @@ Linux: `~/.binaryninja/plugins/`
 Open the Command Palette and choose `NitroBinja - New NDS Workshop`. Then, select your ROM, and NitroBinja will expand and decompress it for you.
 
 NitroBinja automatically opens up the ARM7 and ARM9 modules, but you can open any of the available overlays by entering the command palette and choosing `NitroBinja - Open module in Workshop`.
+
+## To-Do
+
+- Shared type library, symbols, etc.
+- Convenient cross-overlay static analysis
+- Integrated debugger support w/ DeSmuMe and melonDS
+    - Automatically fix cross-overlay references during dynamic analysis
 
 ## Credits
 
